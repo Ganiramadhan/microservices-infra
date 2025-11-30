@@ -1,0 +1,46 @@
+# Environment files
+.env
+.env.dev
+.env.staging
+.env.local
+.env.production
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.code-workspace
+
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+main
+
+# Test binary
+*.test
+
+# Output
+*.out
+
+# Go workspace file
+go.work
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+tmp/
+temp/
+bin/
+vendor/
+node_modules/
