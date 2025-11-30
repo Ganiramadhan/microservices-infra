@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package log;
+
+option go_package = "auth-service/api/grpc/proto/log";
+
+service LogService {
+  rpc LogRequest(LogRequestMessage) returns (LogResponse);
+  rpc BatchLogRequest(BatchLogRequestMessage) returns (LogResponse);
+  rpc GetLogs(GetLogsRequest) returns (GetLogsResponse);
+}
+
+message LogRequestMessage {
+  string service_name = 1;      // Name of the service (e.g., "auth-service")
+  string endpoint = 2;           // API endpoint (e.g., "/api/v1/login")
+  string method = 3;             // HTTP method (e.g., "POST")
+  string request_id = 4;         // Unique request ID for tracing
+  string user_id = 5;            // User ID if authenticated
+  string ip_address = 6;         // Client IP address
+  string user_agent = 7;         // Client user agent
+  string request_body = 8;       // Request payload (JSON string)
+  string response_body = 9;      // Response payload (JSON string)
+  int32 status_code = 10;        // HTTP status code
+  int64 duration_ms = 11;        // Request duration in milliseconds
+  string error_message = 12;     // Error message if any
+  string timestamp = 13;         // ISO 8601 timestamp
+  map<string, string> metadata = 14; // Additional metadata
+  string log_level = 15;         // Log level (INFO, WARN, ERROR, DEBUG)
+}
+
+message BatchLogRequestMessage {
+  repeated LogRequestMessage logs = 1;
+}
+
+message LogResponse {
+  bool success = 1;
+  string message = 2;
+  int32 logs_count = 3;
+}
+
+message GetLogsRequest {
+  string service_name = 1;
+  string endpoint = 2;
+  string request_id = 3;
+  string user_id = 4;
+  string log_level = 5;
+  int32 status_code = 6;
+  string start_time = 7;
+  string end_time = 8;
+  int32 page = 9;
+  int32 page_size = 10;
+}
+
+message GetLogsResponse {
+  repeated LogRequestMessage logs = 1;
+  int32 total = 2;
+  int32 page = 3;
+  int32 page_size = 4;
+}

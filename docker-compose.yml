@@ -1,0 +1,184 @@
+version: '3.8'
+
+services:
+  # PostgreSQL for Auth Service
+  postgres-auth:
+    image: postgres:15-alpine
+    container_name: auth-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: DontForgetToChangeMe123!
+      POSTGRES_DB: auth_db
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres-auth-data:/var/lib/postgresql/data
+    networks:
+      - infra-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d auth_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # PostgreSQL for Product Service
+  postgres-product:
+    image: postgres:15-alpine
+    container_name: product-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: DontForgetToChangeMe123!
+      POSTGRES_DB: product_db
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-product-data:/var/lib/postgresql/data
+    networks:
+      - infra-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d product_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # RabbitMQ
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: infra-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: admin
+      RABBITMQ_DEFAULT_PASS: admin
+    ports:
+      - "5672:5672"   # AMQP port
+      - "15672:15672" # Management UI
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    networks:
+      - infra-network
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Log Service
+  log-service:
+    build:
+      context: ./log-service
+      dockerfile: docker/Dockerfile
+    container_name: infra-log-service
+    ports:
+      - "8003:8003"  # HTTP
+      - "9003:9003"  # gRPC
+    environment:
+      - GO_ENV=dev
+      - SERVER_PORT=8003
+      - GRPC_PORT=9003
+      - LOKI_URL=http://loki:3100
+    networks:
+      - infra-network
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+  # Auth Service
+  auth-service:
+    build:
+      context: ./auth-service
+      dockerfile: docker/Dockerfile
+    container_name: infra-auth-service
+    ports:
+      - "8001:8001"  # HTTP
+      - "9001:9001"  # gRPC
+    environment:
+      - GO_ENV=dev
+    networks:
+      - infra-network
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      log-service:
+        condition: service_started
+    restart: unless-stopped
+
+  # Product Service
+  product-service:
+    build:
+      context: ./product-service
+      dockerfile: docker/Dockerfile
+    container_name: infra-product-service
+    ports:
+      - "8002:8002"  # HTTP
+      - "9002:9002"  # gRPC
+    environment:
+      - GO_ENV=dev
+    networks:
+      - infra-network
+    depends_on:
+      postgres-product:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      log-service:
+        condition: service_started
+    restart: unless-stopped
+
+  # Gateway
+  gateway:
+    build:
+      context: ./gateway
+      dockerfile: docker/Dockerfile
+    container_name: infra-gateway
+    ports:
+      - "8000:8000"  # HTTP
+    environment:
+      - GO_ENV=dev
+    networks:
+      - infra-network
+    depends_on:
+      - auth-service
+      - product-service
+      - log-service
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:2.9.3
+    container_name: infra-loki
+    ports:
+      - "3100:3100"
+    command: -config.file=/etc/loki/local-config.yaml
+    networks:
+      - infra-network
+    volumes:
+      - loki-data:/loki
+
+  grafana:
+    image: grafana/grafana:10.2.2
+    container_name: infra-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    networks:
+      - infra-network
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./log-service/config/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml
+    depends_on:
+      - loki
+    restart: unless-stopped
+
+volumes:
+  postgres-auth-data:
+  postgres-product-data:
+  rabbitmq-data:
+  loki-data:
+  grafana-data:
+
+networks:
+  infra-network:
+    driver: bridge
